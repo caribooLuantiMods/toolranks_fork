@@ -6,6 +6,10 @@ toolranks = {}
 -- list of registered tools
 toolranks.registered = {}
 
+local mods_loaded = false
+toolranks.extra_items = {}
+toolranks.ignored_items = {}
+
 toolranks.colors = {
 	grey = core.get_color_escape_sequence("#9d9d9d"),
 	green = core.get_color_escape_sequence("#1eff00"),
@@ -165,6 +169,13 @@ end
 
 -- keep in global namespace for compatibility
 function toolranks.add_tool(name)
+
+    -- If called before register_on_mods_loaded runs, an external mod called it during startup
+	if not mods_loaded then
+        table.insert(toolranks.extra_items, name)
+		return true
+	end
+
 	if not toolranks.registered[name] then
 		local desc = ItemStack(name):get_definition().description
 		core.override_item(name, {
@@ -181,16 +192,30 @@ function toolranks.add_tool(name)
 	end
 end
 
+function toolranks.ignore_tool(name)
+    toolranks.ignored_items[name] = true
+end
+
 -- dynamically register tools
 core.register_on_mods_loaded(function()
+    mods_loaded = true
+
 	for name, def in pairs(core.registered_tools) do
-		local short_name = name:gsub("^.-:", "")
-		local desc = def.description
-		for str, _ in pairs(toolranks.tool_strings) do
-			if string.find(short_name, str, 1, true) or string.find(desc, str, 1, true) then
-				toolranks.add_tool(name)
-				break
-			end
+		local short_name = name:gsub("^.-:", ""):lower()
+		local desc = def.description:lower()
+        if not toolranks.ignored_items[name] then
+            for str, _ in pairs(toolranks.tool_strings) do
+                if string.find(short_name, str, 1, true) or string.find(desc, str, 1, true) then
+                    toolranks.add_tool(name)
+                    break
+                end
+            end
+        end
+	end
+
+    for _, itemname in ipairs(toolranks.extra_items) do
+		if core.registered_items[itemname] then
+			toolranks.add_tool(itemname)
 		end
 	end
 end)
