@@ -81,10 +81,20 @@ function toolranks.create_description(name, uses)
 	return newdesc
 end
 
-function toolranks.new_afteruse(itemstack, user, _, digparams)
+function toolranks.new_afteruse(itemstack, user, node, digparams)
 	if not user or not digparams then
 		return itemstack
 	end
+
+    local itemdef = itemstack:get_definition()
+
+	-- Run the tool's original after_use (e.g. Techage hammer stone -> gravel) first
+	local wear_before = itemstack:get_wear()
+	if itemdef.original_after_use then
+		itemstack = itemdef.original_after_use(itemstack, user, node, digparams) or itemstack
+	end
+	local orig_applied_wear = itemstack:get_wear() > wear_before
+
 	local itemmeta = itemstack:get_meta()
 	local itemdef = itemstack:get_definition()
 	local itemdesc = itemdef.original_description or ""
@@ -163,7 +173,11 @@ function toolranks.new_afteruse(itemstack, user, _, digparams)
 
 	itemmeta:set_string("lastlevel", level)
 	itemmeta:set_string("description", toolranks.create_description(itemdesc, dugnodes))
-	itemstack:add_wear(wear)
+
+    if not orig_applied_wear then
+		itemstack:add_wear(wear)
+	end
+
 	return itemstack
 end
 
@@ -177,10 +191,16 @@ function toolranks.add_tool(name)
 	end
 
 	if not toolranks.registered[name] then
-		local desc = ItemStack(name):get_definition().description
+        local def = ItemStack(name):get_definition()
+		local desc = def and def.description
+        local orig_after_use = def and def.after_use
+
+        local new_desc = toolranks.create_description(desc, 0) or desc
+
 		core.override_item(name, {
 			original_description = desc,
-			description = core.formspec_escape(toolranks.create_description(desc)),
+            original_after_use = orig_after_use,
+			description = new_desc,
 			after_use = toolranks.new_afteruse
 		})
 		toolranks.registered[name] = true
